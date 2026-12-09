@@ -302,6 +302,10 @@ function render() {
 
     // ★★★ 正しい位置はここ！ ★★★
     if (isMobile) {
+        // 上へスクロールして前の日に戻れるよう、前の日を2日分先に並べる
+        // （足すたびにスクロール位置を補正するので、指定日は今まで通りの位置に見える）
+        addPrevDayColumnMobile();
+        addPrevDayColumnMobile();
         setupMobileScroll();  // スマホ：縦スクロール監視
     } else {
         setupScrollWatcher();  // PC/iPad：横スクロール監視
@@ -311,53 +315,77 @@ function render() {
 }
 
 
-// スマホ用：スクロールで日付バナーを更新 + 次の日を自動追加
+// スマホ用：スクロールで日付バナーを更新 + 次の日/前の日を自動追加
 function setupMobileScroll() {
     const wrap = document.getElementById('days-wrapper');
     wrap.style.gap = "10px";
     const navCurrent = document.getElementById('nav-current');
-    
-    let lastIndex = -1;
-    
+
+    // Safariは先頭に要素を足すと表示が飛ぶので、位置の補正は自前で行う（ブラウザの自動補正は切る）
+    document.documentElement.style.overflowAnchor = 'none';
+    document.body.style.overflowAnchor = 'none';
+    wrap.style.overflowAnchor = 'none';
+
+    let lastBannerDate = '';
+    let lastScrollY = window.scrollY;
+
     const updateBanner = () => {
         const columns = Array.from(wrap.querySelectorAll('.day-column'));
-        let currentIndex = 0;
+        if (!columns.length) return;
+        let currentCol = columns[0];
         let minDistance = Infinity;
-        
+
         // 画面の上から30%の位置に最も近いカラムを見つける
-        columns.forEach((col, index) => {
+        columns.forEach((col) => {
             const rect = col.getBoundingClientRect();
             const switchPoint = window.innerHeight * 0.3; // 画面の上から30%
             const distance = Math.abs(rect.top - switchPoint);
-            
+
             if (distance < minDistance) {
                 minDistance = distance;
-                currentIndex = index;
+                currentCol = col;
             }
         });
-        
+
         // 日付が変わった時だけバナーを更新
-        if (currentIndex !== lastIndex) {
-            lastIndex = currentIndex;
-            const d = new Date(baseDate);
-            d.setDate(d.getDate() + currentIndex);
+        // （先頭に前の日を足しても、カラム自身が持つ日付を見るのでずれない）
+        const dateStr = currentCol.dataset.date;
+        if (dateStr && dateStr !== lastBannerDate) {
+            lastBannerDate = dateStr;
+            const d = new Date(dateStr.replace(/-/g, '/'));
             const w = d.getDay();
             navCurrent.innerHTML = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} (${['日','月','火','水','木','金','土'][w]})`;
         }
-        
+
+        const y = window.scrollY;
+        const goingUp = y < lastScrollY;
+        lastScrollY = y;
+
         // ★ 縦スクロールで下に近づいたら次の日を追加
-        const scrollBottom = window.scrollY + window.innerHeight;
+        const scrollBottom = y + window.innerHeight;
         const docHeight = document.documentElement.scrollHeight;
         const nearBottom = scrollBottom >= docHeight - 500;
-        
+
         if (nearBottom) {
             addNextDayColumnMobile();
         }
+
+        // ★ 上へスクロールして上端に近づいたら前の日を追加
+        //   （一番上でのバウンス中＝y<0 では追加しない）
+        if (goingUp && y >= 0 && y < 300) {
+            addPrevDayColumnMobile();
+        }
     };
-    
-    // スクロールイベント（既存のリスナーを削除してから追加）
-    window.removeEventListener('scroll', updateBanner);
-    wrap.removeEventListener('scroll', updateBanner);
+
+    // スクロールイベント（前回登録したものを確実に消してから追加する）
+    if (window._mobileScrollHandler) {
+        window.removeEventListener('scroll', window._mobileScrollHandler);
+    }
+    if (wrap._mobileScrollHandler) {
+        wrap.removeEventListener('scroll', wrap._mobileScrollHandler);
+    }
+    window._mobileScrollHandler = updateBanner;
+    wrap._mobileScrollHandler = updateBanner;
     window.addEventListener('scroll', updateBanner);
     wrap.addEventListener('scroll', updateBanner);
 }
@@ -408,6 +436,58 @@ function addNextDayColumnMobile() {
     }
     
     wrap.appendChild(col);
+}
+
+// スマホ用：前の日のカラムを先頭に追加（上スクロール用）
+function addPrevDayColumnMobile() {
+    const wrap = document.getElementById('days-wrapper');
+    if (!wrap) return;
+    
+    // ★ 前に追加する日付 = いま先頭にあるカラムの前日
+    //   （グローバルの lastDate は次の日用なので触らない）
+    const firstCol = wrap.querySelector('.day-column');
+    if (!firstCol || !firstCol.dataset.date) return;
+    const d = new Date(firstCol.dataset.date.replace(/-/g, '/'));
+    d.setDate(d.getDate() - 1);
+    
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    
+    // 既に存在するかチェック
+    if (document.getElementById(`col-${dateStr}`)) return;
+    
+    const w = d.getDay();
+    const isClosed = (isRegularHoliday(dateStr) || holidays.some(h => h.date === dateStr)) && !specialOpens.some(s => s.date === dateStr);
+    
+    const col = document.createElement('div');
+    col.className = 'day-column';
+    col.id = `col-${dateStr}`;
+    col.dataset.date = dateStr;
+    
+    // ★ スタイル設定
+    col.style.width = "100%";
+    col.style.padding = "0";
+    col.style.margin = "0";
+    col.style.boxSizing = "border-box";
+    
+    col.innerHTML = `
+        <div style="background:#f2f2f7; padding:12px; text-align:center; border-bottom:1px solid #ddd;">
+            <b style="font-size:16px;">${dateStr} (${['日','月','火','水','木','金','土'][w]})</b>
+            <div onclick="toggleDay('${dateStr}', ${isClosed})" style="font-size:11px; text-decoration:underline; cursor:pointer; color:#007aff;">
+                ${isClosed ? '営業にする' : '休みにする'}
+            </div>
+        </div>`;
+    
+    for (let h = 10; h <= 18; h++) {
+        ['00', '30'].forEach(m => {
+            renderSlot(col, dateStr, `${String(h).padStart(2, '0')}:${m}`, isClosed);
+        });
+    }
+    
+    // ★ 先頭に足す。高さが増えた分だけスクロール位置を補正して、今見ている場所を保つ
+    const heightBefore = document.documentElement.scrollHeight;
+    const yBefore = window.scrollY;
+    wrap.insertBefore(col, wrap.firstChild);
+    window.scrollTo(0, yBefore + (document.documentElement.scrollHeight - heightBefore));
 }
 
 function renderSlot(col, date, time, isClosed) {
@@ -1410,6 +1490,9 @@ function addNextDayColumn() {
 
 // ===== プルトゥリフレッシュ =====
 (function setupPullToRefresh() {
+    // スマホでは「上へスクロールで前の日に戻る」ので、引っ張って更新は無効にする（更新はナビの更新ボタン）
+    if (window.innerWidth < 600) return;
+
     let startY = 0;
     let isPulling = false;
     let indicator = null;
@@ -1477,4 +1560,44 @@ function addNextDayColumn() {
         }
         isPulling = false;
     });
+})();
+
+// ===== 更新ボタン（画面上部のナビに追加）=====
+// スマホは上スクロールで前の日に戻れるようにしたため、「引っ張って更新」の代わりにこのボタンで更新する
+(function setupRefreshButton() {
+    const nav = document.querySelector('.admin-nav');
+    if (!nav || document.getElementById('refresh-btn')) return;
+
+    // スマホは幅が狭いので、日付の表示を少し詰めて、ボタンが収まるようにする
+    if (window.innerWidth < 600) {
+        const cur = document.getElementById('nav-current');
+        if (cur) {
+            cur.style.minWidth = '110px';
+            cur.style.padding = '8px 14px';
+        }
+    }
+
+    const btn = document.createElement('button');
+    btn.id = 'refresh-btn';
+    btn.className = 'nav-btn';
+    btn.title = '更新';
+    btn.textContent = '↻';
+    btn.onclick = async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = '…';
+        try {
+            const ok = await fetchData();
+            if (ok) {
+                baseDate = new Date(); // 今日に戻す（引っ張って更新と同じ動き）
+                render();
+            } else {
+                alert('更新に失敗しました。通信状況を確認して、もう一度お試しください。');
+            }
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '↻';
+        }
+    };
+    nav.appendChild(btn);
 })();
