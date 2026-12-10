@@ -1568,6 +1568,15 @@ function addNextDayColumn() {
     const nav = document.querySelector('.admin-nav');
     if (!nav || document.getElementById('refresh-btn')) return;
 
+    // カレンダーを開く透明な入力欄が、見た目の日付ボタンより5pxほど下にずれていたので、ぴったり重ねる
+    // （画面全体の input 用の余白・枠線の指定が、この入力欄にも効いていたため）
+    const cal = document.getElementById('calendar-input');
+    if (cal) {
+        cal.style.margin = '0';
+        cal.style.padding = '0';
+        cal.style.border = 'none';
+    }
+
     // スマホは幅が狭いので、日付の表示を少し詰めて、ボタンが収まるようにする
     if (window.innerWidth < 600) {
         const cur = document.getElementById('nav-current');
@@ -1582,6 +1591,8 @@ function addNextDayColumn() {
     btn.className = 'nav-btn';
     btn.title = '更新';
     btn.textContent = '↻';
+    // 右上に置く。ナビの並びから外すので、「<<  日付  >>」は中央のまま動かない
+    btn.style.cssText = 'position:absolute; right:10px; top:50%; transform:translateY(-50%); padding:8px 12px;';
     btn.onclick = async () => {
         if (btn.disabled) return;
         btn.disabled = true;
