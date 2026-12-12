@@ -302,10 +302,16 @@ function render() {
 
     // ★★★ 正しい位置はここ！ ★★★
     if (isMobile) {
-        // 上へスクロールして前の日に戻れるよう、前の日を2日分先に並べる
-        // （足すたびにスクロール位置を補正するので、指定日は今まで通りの位置に見える）
-        addPrevDayColumnMobile();
-        addPrevDayColumnMobile();
+        // 上へスクロールして前の日に戻れるよう、前の日を2日分先に並べる。
+        // 位置の補正は、2日分をまとめて1回だけ行う。
+        // （1日ずつ補正すると、iPhoneで補正が1日分しか効かず、表示が1日分ずれる原因になる）
+        window.scrollTo(0, 0);
+        const heightBeforePre = document.documentElement.scrollHeight;
+        addPrevDayColumnMobile(false);
+        addPrevDayColumnMobile(false);
+        const preTarget = document.documentElement.scrollHeight - heightBeforePre; // 足した2日分の高さ
+        window.scrollTo(0, preTarget);
+        requestAnimationFrame(() => window.scrollTo(0, preTarget)); // 1回目が効かなかった時の保険
         setupMobileScroll();  // スマホ：縦スクロール監視
     } else {
         setupScrollWatcher();  // PC/iPad：横スクロール監視
@@ -439,7 +445,7 @@ function addNextDayColumnMobile() {
 }
 
 // スマホ用：前の日のカラムを先頭に追加（上スクロール用）
-function addPrevDayColumnMobile() {
+function addPrevDayColumnMobile(adjustScroll = true) {
     const wrap = document.getElementById('days-wrapper');
     if (!wrap) return;
     
@@ -487,7 +493,9 @@ function addPrevDayColumnMobile() {
     const heightBefore = document.documentElement.scrollHeight;
     const yBefore = window.scrollY;
     wrap.insertBefore(col, wrap.firstChild);
-    window.scrollTo(0, yBefore + (document.documentElement.scrollHeight - heightBefore));
+    if (adjustScroll) {
+        window.scrollTo(0, yBefore + (document.documentElement.scrollHeight - heightBefore));
+    }
 }
 
 function renderSlot(col, date, time, isClosed) {
@@ -1309,17 +1317,26 @@ function setupScrollWatcher() {
     }
 
     // ★ スクロールハンドラを作成
+    let lastScrollLeft = container.scrollLeft;
     const scrollHandler = () => {
         const headerRow = document.getElementById("date-header-row");
         if (headerRow) headerRow.scrollLeft = container.scrollLeft;
+
+        // 左へスクロールしているか調べる
+        // （右へ進んでいる時や、再描画で位置が戻っただけの時は、前の日を足さない）
+        const goingLeft = container.scrollLeft < lastScrollLeft;
+        lastScrollLeft = container.scrollLeft;
 
         const nearRight =
             container.scrollLeft + container.clientWidth >= container.scrollWidth - 200;
         if (nearRight) addNextDayColumn();
 
-        // ★ 左端に近づいたら前の日を追加
+        // ★ 左へスクロールして左端に近づいたら前の日を追加
         const nearLeft = container.scrollLeft <= 100;
-        if (nearLeft) addPrevDayColumn();
+        if (goingLeft && nearLeft) {
+            addPrevDayColumn();
+            lastScrollLeft = container.scrollLeft; // 位置を補正した後の値を基準にする
+        }
     };
 
     // ★ ハンドラを保存して登録
@@ -1331,8 +1348,10 @@ function addPrevDayColumn() {
     const wrap = document.getElementById('days-wrapper');
     if (!wrap) return;
 
-    // baseDateの1日前を計算
-    const d = new Date(baseDate);
+    // いま先頭にあるカラムの前日を計算（baseDate は「<<」「>>」の起点なので、ここでは動かさない）
+    const firstCol = wrap.querySelector('.day-column');
+    if (!firstCol || !firstCol.dataset.date) return;
+    const d = new Date(firstCol.dataset.date.replace(/-/g, '/'));
     d.setDate(d.getDate() - 1);
     const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 
@@ -1373,8 +1392,6 @@ function addPrevDayColumn() {
     // ★ 先頭に挿入
     wrap.insertBefore(col, wrap.firstChild);
 
-    // ★ baseDateを1日戻す
-    baseDate.setDate(baseDate.getDate() - 1);
 
     // ★ スクロール位置を維持（挿入した分だけ右にずらす）
     const container = document.getElementById("days-wrapper");
@@ -1592,7 +1609,7 @@ function addNextDayColumn() {
     btn.title = '更新';
     btn.textContent = '↻';
     // 右上に置く。ナビの並びから外すので、「<<  日付  >>」は中央のまま動かない
-    btn.style.cssText = 'position:absolute; right:10px; top:50%; transform:translateY(-50%); padding:8px 12px;';
+    btn.style.cssText = 'position:absolute; right:10px; top:50%; transform:translateY(-50%); padding:4px 12px; font-size:24px; line-height:1;';
     btn.onclick = async () => {
         if (btn.disabled) return;
         btn.disabled = true;
