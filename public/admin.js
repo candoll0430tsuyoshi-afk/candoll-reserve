@@ -1629,3 +1629,30 @@ function addNextDayColumn() {
     };
     nav.appendChild(btn);
 })();
+
+// ===== iPad用：日付ボタンのタップを、見た目の日付ボタン全体で受ける =====
+// iPadの日付入力欄は、値の文字が出る部分（左寄り）しかタップに反応しないことがあり、
+// 日付ボタンの右側を押しても、カレンダーが開かなかった。
+// そこで、タッチ端末（iPadなど）では、透明な入力欄はタップを受けず、見た目の日付ボタンが
+// タップを受けてカレンダーを直接開く。反応する範囲が、見た目と必ず一致する。
+// カレンダーを直接開けない環境では、これまで通り透明な入力欄がタップを受ける。
+(function setupCalendarTap() {
+    const cal = document.getElementById('calendar-input');
+    const label = document.getElementById('nav-current');
+    if (!cal || !label) return;
+
+    const isTouchDevice = (navigator.maxTouchPoints || 0) > 0;
+    const isWide = window.innerWidth >= 600; // スマホは対象外（今まで通り）
+    if (!isTouchDevice || !isWide || typeof cal.showPicker !== 'function') return;
+
+    cal.style.pointerEvents = 'none';
+    label.style.cursor = 'pointer';
+    label.addEventListener('click', () => {
+        try {
+            cal.showPicker();
+        } catch (e) {
+            // 開けなかった時は、これまで通り透明な入力欄がタップを受ける形に戻す
+            cal.style.pointerEvents = 'auto';
+        }
+    });
+})();
