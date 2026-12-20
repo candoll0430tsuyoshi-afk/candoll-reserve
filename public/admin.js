@@ -1630,12 +1630,10 @@ function addNextDayColumn() {
     nav.appendChild(btn);
 })();
 
-// ===== iPad用：日付ボタンのタップを、見た目の日付ボタン全体で受ける =====
-// iPadの日付入力欄は、値の文字が出る部分（左寄り）しかタップに反応しないことがあり、
-// 日付ボタンの右側を押しても、カレンダーが開かなかった。
-// そこで、タッチ端末（iPadなど）では、透明な入力欄はタップを受けず、見た目の日付ボタンが
-// タップを受けてカレンダーを直接開く。反応する範囲が、見た目と必ず一致する。
-// カレンダーを直接開けない環境では、これまで通り透明な入力欄がタップを受ける。
+// ===== iPad用：自前のカレンダー（日付ボタンを押すと表示）=====
+// 一部のiPad（iPad 6世代など）では、日付入力欄のカレンダーが開かないため、
+// タッチ端末（iPadなど）では、日付ボタンを押すと、自前のカレンダーを表示する。
+// パソコンとiPhoneは、これまで通り（透明な日付入力欄を使う）。
 (function setupCalendarTap() {
     const cal = document.getElementById('calendar-input');
     const label = document.getElementById('nav-current');
@@ -1643,16 +1641,89 @@ function addNextDayColumn() {
 
     const isTouchDevice = (navigator.maxTouchPoints || 0) > 0;
     const isWide = window.innerWidth >= 600; // スマホは対象外（今まで通り）
-    if (!isTouchDevice || !isWide || typeof cal.showPicker !== 'function') return;
+    if (!isTouchDevice || !isWide) return;
 
-    cal.style.pointerEvents = 'none';
+    cal.style.pointerEvents = 'none'; // 透明な入力欄はタップを受けない
     label.style.cursor = 'pointer';
-    label.addEventListener('click', () => {
-        try {
-            cal.showPicker();
-        } catch (e) {
-            // 開けなかった時は、これまで通り透明な入力欄がタップを受ける形に戻す
-            cal.style.pointerEvents = 'auto';
+
+    const pad2 = n => String(n).padStart(2, '0');
+    const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+
+    function openCalendar() {
+        if (document.getElementById('my-calendar-overlay')) return; // 二重に開かない
+
+        const selected = new Date(baseDate); // いまの起点の日
+        const today = new Date();
+        let year = selected.getFullYear();
+        let month = selected.getMonth();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'my-calendar-overlay';
+        overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.45); z-index:2000; display:flex; align-items:center; justify-content:center; -webkit-tap-highlight-color:transparent;';
+
+        const card = document.createElement('div');
+        card.style.cssText = 'background:#fff; border-radius:16px; padding:16px; width:min(340px, 92vw); box-sizing:border-box; box-shadow:0 8px 30px rgba(0,0,0,0.25); -webkit-user-select:none; user-select:none;';
+
+        const close = () => overlay.remove();
+        overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+
+        function draw() {
+            const startDow = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const navBtn = 'width:44px; height:44px; border:none; border-radius:22px; background:#f2f2f7; color:#000; font-size:22px; cursor:pointer; padding:0;';
+
+            let html = `
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                <button data-nav="-1" style="${navBtn}">‹</button>
+                <div style="font-size:17px; font-weight:bold; color:#000;">${year}年${month + 1}月</div>
+                <button data-nav="1" style="${navBtn}">›</button>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(7, 1fr); text-align:center; font-size:12px; margin-bottom:4px;">
+                ${DOW.map((d, i) => `<div style="padding:4px 0; color:${i === 0 ? '#ff3b30' : i === 6 ? '#007aff' : '#888'};">${d}</div>`).join('')}
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:2px;">`;
+
+            for (let i = 0; i < startDow; i++) html += '<div></div>';
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const isSelected = (year === selected.getFullYear() && month === selected.getMonth() && d === selected.getDate());
+                const isToday = (year === today.getFullYear() && month === today.getMonth() && d === today.getDate());
+                const dow = (startDow + d - 1) % 7;
+                const color = isSelected ? '#fff' : (dow === 0 ? '#ff3b30' : dow === 6 ? '#007aff' : '#000');
+                const bg = isSelected ? '#007aff' : 'transparent';
+                const border = (isToday && !isSelected) ? '2px solid #007aff' : '2px solid transparent';
+                const weight = (isSelected || isToday) ? 'bold' : 'normal';
+                html += `<button data-day="${d}" style="height:44px; border:${border}; border-radius:22px; background:${bg}; color:${color}; font-size:16px; font-weight:${weight}; cursor:pointer; padding:0;">${d}</button>`;
+            }
+
+            html += `</div>
+              <button data-close="1" style="width:100%; margin-top:12px; padding:12px; border:none; border-radius:12px; background:#f2f2f7; color:#000; font-size:15px; font-weight:bold; cursor:pointer;">閉じる</button>`;
+
+            card.innerHTML = html;
+
+            card.querySelectorAll('[data-nav]').forEach(b => {
+                b.onclick = () => {
+                    month += Number(b.dataset.nav);
+                    if (month < 0) { month = 11; year--; }
+                    if (month > 11) { month = 0; year++; }
+                    draw();
+                };
+            });
+            card.querySelectorAll('[data-day]').forEach(b => {
+                b.onclick = () => {
+                    const dateStr = `${year}-${pad2(month + 1)}-${pad2(Number(b.dataset.day))}`;
+                    close();
+                    if (typeof window.handleCalendarChange === 'function') window.handleCalendarChange(dateStr);
+                };
+            });
+            const closeBtn = card.querySelector('[data-close]');
+            if (closeBtn) closeBtn.onclick = close;
         }
-    });
+
+        draw();
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+    }
+
+    label.addEventListener('click', openCalendar);
 })();
