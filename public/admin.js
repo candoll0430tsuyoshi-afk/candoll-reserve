@@ -1630,18 +1630,13 @@ function addNextDayColumn() {
     nav.appendChild(btn);
 })();
 
-// ===== iPad用：自前のカレンダー（日付ボタンを押すと表示）=====
-// 一部のiPad（iPad 6世代など）では、日付入力欄のカレンダーが開かないため、
-// タッチ端末（iPadなど）では、日付ボタンを押すと、自前のカレンダーを表示する。
-// パソコンとiPhoneは、これまで通り（透明な日付入力欄を使う）。
+// ===== 自前のカレンダー（日付ボタンを押すと表示）=====
+// ブラウザ標準のカレンダーは、端末やブラウザによって見た目や動きが違い、
+// 一部のiPad（iPad 6世代など）では開かないため、すべての端末で自前のカレンダーを表示する。
 (function setupCalendarTap() {
     const cal = document.getElementById('calendar-input');
     const label = document.getElementById('nav-current');
     if (!cal || !label) return;
-
-    const isTouchDevice = (navigator.maxTouchPoints || 0) > 0;
-    const isWide = window.innerWidth >= 600; // スマホは対象外（今まで通り）
-    if (!isTouchDevice || !isWide) return;
 
     cal.style.pointerEvents = 'none'; // 透明な入力欄はタップを受けない
     label.style.cursor = 'pointer';
@@ -1662,7 +1657,7 @@ function addNextDayColumn() {
         overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.45); z-index:2000; display:flex; align-items:center; justify-content:center; -webkit-tap-highlight-color:transparent;';
 
         const card = document.createElement('div');
-        card.style.cssText = 'background:#fff; border-radius:16px; padding:16px; width:min(340px, 92vw); box-sizing:border-box; box-shadow:0 8px 30px rgba(0,0,0,0.25); -webkit-user-select:none; user-select:none;';
+        card.style.cssText = 'background:#fff; border-radius:16px; padding:20px; width:min(420px, 94vw); box-sizing:border-box; box-shadow:0 8px 30px rgba(0,0,0,0.25); -webkit-user-select:none; user-select:none;';
 
         const close = () => overlay.remove();
         overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
@@ -1670,15 +1665,15 @@ function addNextDayColumn() {
         function draw() {
             const startDow = new Date(year, month, 1).getDay();
             const daysInMonth = new Date(year, month + 1, 0).getDate();
-            const navBtn = 'width:44px; height:44px; border:none; border-radius:22px; background:#f2f2f7; color:#000; font-size:22px; cursor:pointer; padding:0;';
+            const navBtn = 'width:48px; height:48px; border:none; border-radius:24px; background:#f2f2f7; color:#000; font-size:24px; cursor:pointer; padding:0;';
 
             let html = `
               <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
                 <button data-nav="-1" style="${navBtn}">‹</button>
-                <div style="font-size:17px; font-weight:bold; color:#000;">${year}年${month + 1}月</div>
+                <div style="font-size:19px; font-weight:bold; color:#000;">${year}年${month + 1}月</div>
                 <button data-nav="1" style="${navBtn}">›</button>
               </div>
-              <div style="display:grid; grid-template-columns:repeat(7, 1fr); text-align:center; font-size:12px; margin-bottom:4px;">
+              <div style="display:grid; grid-template-columns:repeat(7, 1fr); text-align:center; font-size:13px; margin-bottom:4px;">
                 ${DOW.map((d, i) => `<div style="padding:4px 0; color:${i === 0 ? '#ff3b30' : i === 6 ? '#007aff' : '#888'};">${d}</div>`).join('')}
               </div>
               <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:2px;">`;
@@ -1693,11 +1688,11 @@ function addNextDayColumn() {
                 const bg = isSelected ? '#007aff' : 'transparent';
                 const border = (isToday && !isSelected) ? '2px solid #007aff' : '2px solid transparent';
                 const weight = (isSelected || isToday) ? 'bold' : 'normal';
-                html += `<button data-day="${d}" style="height:44px; border:${border}; border-radius:22px; background:${bg}; color:${color}; font-size:16px; font-weight:${weight}; cursor:pointer; padding:0;">${d}</button>`;
+                html += `<button data-day="${d}" style="height:50px; border:${border}; border-radius:25px; background:${bg}; color:${color}; font-size:18px; font-weight:${weight}; cursor:pointer; padding:0;">${d}</button>`;
             }
 
             html += `</div>
-              <button data-close="1" style="width:100%; margin-top:12px; padding:12px; border:none; border-radius:12px; background:#f2f2f7; color:#000; font-size:15px; font-weight:bold; cursor:pointer;">閉じる</button>`;
+              <button data-close="1" style="width:100%; margin-top:14px; padding:14px; border:none; border-radius:12px; background:#f2f2f7; color:#000; font-size:16px; font-weight:bold; cursor:pointer;">閉じる</button>`;
 
             card.innerHTML = html;
 
@@ -1725,5 +1720,15 @@ function addNextDayColumn() {
         document.body.appendChild(overlay);
     }
 
-    label.addEventListener('click', openCalendar);
+    label.addEventListener('click', () => {
+        try {
+            openCalendar();
+        } catch (e) {
+            // 自前のカレンダーを出せなかった時は、ブラウザ標準のカレンダーに戻す
+            console.error('自前カレンダーのエラー:', e);
+            const stale = document.getElementById('my-calendar-overlay');
+            if (stale) stale.remove();
+            cal.style.pointerEvents = 'auto';
+        }
+    });
 })();
