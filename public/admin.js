@@ -1642,7 +1642,7 @@ function addNextDayColumn() {
     label.style.cursor = 'pointer';
 
     const pad2 = n => String(n).padStart(2, '0');
-    const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+    const DOW = ['月', '火', '水', '木', '金', '土', '日']; // 月曜始まり
 
     function openCalendar() {
         if (document.getElementById('my-calendar-overlay')) return; // 二重に開かない
@@ -1663,7 +1663,7 @@ function addNextDayColumn() {
         overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
         function draw() {
-            const startDow = new Date(year, month, 1).getDay();
+            const startDow = (new Date(year, month, 1).getDay() + 6) % 7; // 月曜始まり（月=0 … 日=6）
             const daysInMonth = new Date(year, month + 1, 0).getDate();
             const navBtn = 'width:48px; height:48px; border:none; border-radius:24px; background:#f2f2f7; color:#000; font-size:24px; cursor:pointer; padding:0;';
 
@@ -1674,7 +1674,7 @@ function addNextDayColumn() {
                 <button data-nav="1" style="${navBtn}">›</button>
               </div>
               <div style="display:grid; grid-template-columns:repeat(7, 1fr); text-align:center; font-size:13px; margin-bottom:4px;">
-                ${DOW.map((d, i) => `<div style="padding:4px 0; color:${i === 0 ? '#ff3b30' : i === 6 ? '#007aff' : '#888'};">${d}</div>`).join('')}
+                ${DOW.map((d, i) => `<div style="padding:4px 0; color:${i === 6 ? '#ff3b30' : i === 5 ? '#007aff' : '#888'};">${d}</div>`).join('')}
               </div>
               <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:2px;">`;
 
@@ -1684,7 +1684,7 @@ function addNextDayColumn() {
                 const isSelected = (year === selected.getFullYear() && month === selected.getMonth() && d === selected.getDate());
                 const isToday = (year === today.getFullYear() && month === today.getMonth() && d === today.getDate());
                 const dow = (startDow + d - 1) % 7;
-                const color = isSelected ? '#fff' : (dow === 0 ? '#ff3b30' : dow === 6 ? '#007aff' : '#000');
+                const color = isSelected ? '#fff' : (dow === 6 ? '#ff3b30' : dow === 5 ? '#007aff' : '#000');
                 const bg = isSelected ? '#007aff' : 'transparent';
                 const border = (isToday && !isSelected) ? '2px solid #007aff' : '2px solid transparent';
                 const weight = (isSelected || isToday) ? 'bold' : 'normal';
